@@ -7,6 +7,9 @@ using namespace std;
 
 // Project: Flight Management system
 
+// BST
+
+// Module 1: FMS
 // data members: flightID, sourceAirport, destAirport, airplaneName, departureTime, arrivalTime,
 // flightDuration (hours), ticketPrice, flightStatus
 
@@ -25,13 +28,16 @@ struct Node
     string destAirport;     // Karachi
     string airline;         // PIA
     string departureTime;   // "09:30" -> use of substr for parsing and stoi for conversion
-    string arrivalTime;        // 11:15
+
+    double expectedArrivalTime; // not by user. rather prog calc and stoes is (UPD)
+
     double flightDuration;     // 1.75 hours / 1:45
-    int ticketPrice;        // 18000
-    string status;          // scheduled
+    
+    string status;          // scheduled / delayed / cancelled  -> INITIALLY ALL SCHEDULED
+    // ETA gives ontime, early, delayed
 
     // constructor - parameterized
-    Node(int id, string source, string dest, string airlineN, string departureT, string arrivalT, double duration, int tPrice, string Fstatus)
+    Node(int id, string source, string dest, string airlineN, string departureT, double eta, double duration, string status)
     {
         left = nullptr;
         right = nullptr;
@@ -42,12 +48,16 @@ struct Node
         destAirport = dest;
         airline = airlineN;
         departureTime = departureT;
-        arrivalTime = arrivalT;
+
+        expectedArrivalTime = 0;  // initialised as 0. now prog will calc for each flight itself and stores here
+
         flightDuration = duration;
-        ticketPrice = tPrice;
-        status = Fstatus;
+        
+        this->status = "Scheduled";  // all flrights initially as scheduled
     }
 };
+
+// !!! UPDATE: No arrivaltime, titcket price needed right now -> remove them + do not take them as input
 
 class BST
 {
@@ -59,12 +69,14 @@ public:
         root = nullptr;
     }
 
-    void insert(int fID, string sAirport, string dAirport, string airlineName, string depTime, string arriveTime, double Fduration, int price, string state)
+    void insert(int fID, string sAirport, string dAirport, string airlineName, string depTime, double eta, double Fduration, string Fstatus)// in main - Fstatus is fixed as scheduled (UPD)
     {
-        Node* newNode = new Node(fID, sAirport, dAirport, airlineName, depTime, arriveTime, Fduration, price, state);  // node to add
+        Node* newNode = new Node(fID, sAirport, dAirport, airlineName, depTime, eta, Fduration, Fstatus);  // node to add
         
         Node* temp = root;  // temp starts the search from root and moves till correct pos found
-        Node* trailTemp = nullptr;   // it trails temp pointer -> to remember the prev node visited by temp
+        Node* trailTemp = nullptr;   // it trails temp pointer -> to remember the prev node visited by temp (parent)
+
+        
 
         // STEP 1: Searching
         while (temp != nullptr)  // our point to insert is -> when we find null empty node in correct subtree
@@ -91,13 +103,15 @@ public:
         
         else
             trailTemp->right = newNode;
+
+        newNode->expectedArrivalTime = flightDuration(fID);
     }
 
     Node* search(int key)
     {
         Node* searchTemp = root; // temp variable to begin search from root
 
-        while ((searchTemp != nullptr) && (searchTemp->flightID != key))
+        while ((searchTemp != nullptr) && (searchTemp->flightID != key))  // that is, if same id's found -> it returns that id (searchtemp)
         {
             if (key < searchTemp->flightID)
                 searchTemp = searchTemp->left;
@@ -119,16 +133,19 @@ public:
         return temp;
     }
 
-    Node* transplant(Node* replaceN, Node* ReplacerN)
+    void transplant(Node* replaceN, Node* ReplacerN)  //replace nodes -> when key deleted, need to cover up space -> successor
     {
-        if (replaceN->parent == NULL)
+        if (replaceN->parent == NULL)  // root's parent - null always
             root = ReplacerN;
 
-        else if (replaceN == replaceN->parent->left)
+        else if (replaceN == replaceN->parent->left)  // if node to delete is left -> make replcer left
             replaceN->parent->left = ReplacerN;
         
         else
-            replaceN->parent->right = ReplacerN;
+            replaceN->parent->right = ReplacerN;   // if right-> make replacer right
+
+        if (ReplacerN != nullptr)
+                ReplacerN->parent = replaceN->parent;
     }
 
     void deletion(int key)
@@ -148,13 +165,14 @@ public:
         
         else // if two children
         {
-            Node* successorN = minimum(temp->right);  // finding successor to replace delete node with
+            Node* successorN = minimum(temp->right);  // finding successor to replace delete node with-> right subtrees' leftmost node
+            // node greater than target but smallest otherwise
 
             if (successorN->parent != temp)
             {
                 transplant(successorN, successorN->right);
                 successorN->right = temp->right;  // attaching node of del's (temp's) right subtree to searchPtr;
-                temp->right->parent = temp;
+                temp->right->parent = successorN;
             }
 
             transplant(temp, successorN);
@@ -162,6 +180,7 @@ public:
             successorN->left->parent = successorN;
         }
     }
+
 
     void inorder (Node* x)  // left root right
     {
@@ -173,9 +192,11 @@ public:
             cout << x->destAirport << " ";
             cout << x->airline << " ";
             cout << x->departureTime << " ";
-            cout << x->arrivalTime << " ";
+            
             cout << x->flightDuration << " ";
-            cout << x->ticketPrice << " ";
+            //cout << flightDuration(x->flightID) << "(ETA) ";  // gives calculated ETA for that flight (UPD)
+            cout << x->expectedArrivalTime << "(ETA)";
+            
             cout << x->status << " ";
             cout << endl;
             inorder(x->right);
@@ -192,20 +213,21 @@ public:
 
         else
         {
-            cout << "Inorder: ";
+            cout << "Inorder: " << endl;
             inorder(root);
             cout << endl;
         }
     }
 
-    void flightDuration(int key)
+    double flightDuration(int key)  // !!! UPDATE: No arrivalTime is there anymore in data members. So use ETA for prog to cacl arrival tim eitslef
+    // using departure time + flightduration
     {
         Node* temp = search(key);
 
         if (temp == nullptr)
         {
             cout << "Flight not found! " << endl;
-            return;
+            return 0;
         }
 
         else
@@ -221,13 +243,12 @@ public:
         
             // now converting:
             double minsConv = depHours*60;  // 09*60  
-        
             double totalMin = minsConv + depMins + minDuration;   // conversionnn done
 
             double ETA = totalMin / 60;  // converting back to hours
+            return ETA; // gives the calculate ETA
 
-            cout << "Flight Duration (ETA): " << ETA << endl;
-
+            /*
             // now for delayed/early/ on time -> need arrival time - it is in string -> conversion
 
             string arr = temp->arrivalTime;  // "11:15"
@@ -241,12 +262,74 @@ public:
                 cout << "Flight is delayed! " << endl;
             
             else if (totalArrivMins < totalMin)
-                cout << "Flight is early! " << endl;
+                cout << "Flight is early. " << endl;
             
             else
-                cout << "Flight is on time! " << endl;
+                cout << "Flight is on time. " << endl;
+            */
 
         }
+    }
+
+    // !!! UPDATE: CREATE UPDATE - CHANGE STATUS DELAYED, CANCELLED, EARLY
+    void update(int key)  // take parameter which id user whnt to update
+    {
+        Node* node= search(key);
+
+        if (node == nullptr)
+        {
+            cout << "Flight not found! "<< endl;
+            return;
+        }
+
+        string changeStatus;
+
+        do
+        {
+            cout << "Enter the updated status (Early / Delayed / Cancelled): ";
+            cin >> changeStatus;
+            
+            if (changeStatus != "Early" && changeStatus != "Delayed" && changeStatus != "Cancelled")
+                cout << "Invalid status update! Try again." << endl;
+
+        } while (changeStatus != "Early" && changeStatus != "Delayed" && changeStatus != "Cancelled");
+        
+
+        if (changeStatus == "Cancelled")
+            deletion(key);
+
+        else if (changeStatus == "Delayed")
+        {
+            double delayTime;
+            cout << "Enter the delayed minutes: ";
+            cin >> delayTime; 
+
+            node = search(key);
+            node->status = "Delayed";  // updating status
+
+            double NETA = node->expectedArrivalTime + delayTime / 60;
+            cout << "Previous expected time of arrival: " << node->expectedArrivalTime << " (hours)" << endl;
+            cout << "Updated expected time of arriaval: " << NETA << endl;
+            node->expectedArrivalTime = NETA;  // updated  
+        }
+
+        else if (changeStatus == "Early") // flight is early when it departed early 
+        {
+            string newDepTime;
+            cout << "Enter the new departure time (hh:mm): " << newDepTime << endl;
+            cin >> newDepTime;
+
+            node->departureTime = newDepTime;
+            node->status = "Early";
+
+        
+            double NETA = flightDuration(key);
+
+            cout << "Updated expected time of arriaval: " << NETA  << endl;  
+    
+            node->expectedArrivalTime = NETA; // updated stored
+        }
+        cout << "Record updated successfully!" << endl;
     }
 
     // special featured function - searching flights of same route - displays list
@@ -264,9 +347,10 @@ public:
             cout << "Destination Airport: " << temp->destAirport << endl;
             cout << "Airline: " << temp->airline << endl;
             cout << "Departure time: " << temp->departureTime << endl;
-            cout << "Arrival time: " << temp->arrivalTime << endl;
+            
             cout << "Flight Duration: " << temp->flightDuration << endl;
-            cout << "Ticket Price: " << temp->ticketPrice << endl;
+            cout << "Expected Time of Arrival(ETA): " << temp->expectedArrivalTime << " o' clock" << endl; // to get calculated ETA (UPD)
+            
             cout << "Flight status: " << temp->status << endl;
             cout << endl;
 
@@ -314,44 +398,55 @@ public:
         {
             saveRecords(temp->left, outputFile);  // since inorder: left, node, right
 
-            outputFile << temp->flightID << " " << temp->sourceAirport << " " << temp->destAirport << " " << temp->airline << " " << temp->departureTime << " " << temp->arrivalTime << " " << temp->flightDuration << " " << temp->ticketPrice << " " << temp->status << endl;
+            outputFile << temp->flightID << "," << temp->sourceAirport << "," << temp->destAirport << "," << temp->airline << "," << temp->departureTime << "," << flightDuration(temp->flightID) << "," << temp->flightDuration << "," << temp->status << endl;
 
             saveRecords(temp->right, outputFile); // now right side
         }
-        display();
+        // display();
     }
 
     void loadRecords(ifstream& inputFile)  // reading - ifstream
     {
-        int ID, ticketPrice;
-        double flightDuration;
-        string sourceAirport, destAirport, airlineName, departureTime, arrivalTime, flightStatus;
+        int ID;
+        double flightDuration, expectedArrivalTime;
+        string sourceAirport, destAirport, airlineName, departureTime, flightStatus;
 
+        // now checking if file is giving next record's data - reading line from file
+
+       /* while (inputFile >> ID >> sourceAirport >> destAirport >> airlineName >> departureTime >> arrivalTime >> flightDuration >> ticketPrice >> flightStatus)
+        {
+            insert(ID, sourceAirport, destAirport, airlineName, departureTime, arrivalTime, flightDuration, ticketPrice, flightStatus);
+        }
+        */
+
+        // ascomma separated file
+        
         string line;
 
-        while (inputFile >> ID)  // reading from file - get line gives in string -> so need conv for int and double data!!
+        while (getline(inputFile, line, ','))  //read inputfile line and put it in line var - each sep by ,
         {
-            ID = stoi(line);  // converting string to int
+            ID = stoi(line);
 
-            getline(inputFile, sourceAirport, ' ');
-            getline(inputFile, destAirport, ' ');
-            getline(inputFile, airlineName, ' ');
-            getline(inputFile, departureTime, ' ');
-            getline(inputFile, arrivalTime, ' ');
+            getline(inputFile, sourceAirport, ',');  // getline gives in string -> getline reads all till it reaches /n - so delimiter given to read till here only
+            getline(inputFile, destAirport, ',');
+            getline(inputFile, airlineName, ',');
+            getline(inputFile, departureTime, ',');
 
-            getline(inputFile, line, ' ');
-            flightDuration = stod(line); // needed conversion from string to double
+            getline(inputFile, line, ',');
+            expectedArrivalTime = stod(line);
 
-            getline(inputFile, line, ' ');
-            ticketPrice = stoi(line); // conversion to int
+            getline(inputFile, line, ',');  // as in string
+            flightDuration = stod(line);
+
 
             getline(inputFile, flightStatus);
 
-            insert(ID, sourceAirport, destAirport, airlineName, departureTime, arrivalTime, flightDuration, ticketPrice, flightStatus);
-            // once read from file, we add the data to the tree.
+            if (search(ID) == nullptr)  // skipping out if record already loaded in file
+                insert(ID, sourceAirport, destAirport, airlineName, departureTime, expectedArrivalTime, flightDuration, flightStatus);
         }
-
     }
+
+    
 };
 
 int main()
@@ -368,10 +463,11 @@ int main()
         cout << "3. Delete a flight by ID " << endl;
         cout << "4. Display all flights (ascending flight ID) " << endl;
         cout << "5. Calculate flight Duration - ETA " << endl;
-        cout << "6. Surprise feature (searching flights through route) " << endl;
-        cout << "7. Save flights to file " << endl;
-        cout << "8. Loads flights from file " << endl;
-        cout << "9. Exit " << endl;
+        cout << "6. Update a flight status" << endl;
+        cout << "7. Surprise feature (searching flights through route) " << endl;
+        cout << "8. Save flights to file " << endl;
+        cout << "9. Loads flights from file " << endl;
+        cout << "0. Exit " << endl;
 
         cout << endl;
         cout << "Enter a choice: ";
@@ -379,39 +475,41 @@ int main()
 
         if (choice == 1)  // insertion
         {
-            int ID, ticketPrice;
-            string sourceAirport, destAirport, airlineName, departureTime, arrivalTime, flightStatus;
+            int ID, expectedArrivalT;
+            string sourceAirport, destAirport, airlineName, departureTime, arrivalTime;
             double flightDuration;
+            double eta = 0;
+            string flightStatus = "Scheduled";
 
             cout << "Enter the flight ID: ";
             cin >> ID;
 
-            cout << "Enter the source airport: ";
-            cin >> sourceAirport;
+            if (tree.search(ID) != nullptr)// as in keys equal foumd, searchreturns that id. so if that return is not null - as in it exits - then reject that id from user input
+            {
+                cout << "Flight ID laready exists! Cannot insert the flight details." << endl;    
+            }
 
-            cout << "Enter the destination aiport: ";
-            cin >> destAirport;
+            else
+            {
+                cout << "Enter the source airport: ";
+                cin >> sourceAirport;
 
-            cout << "Enter the airline name: ";
-            cin >> airlineName;
+                cout << "Enter the destination aiport: ";
+                cin >> destAirport;
 
-            cout << "Enter the departure time (hh:mm): ";
-            cin >> departureTime;
-        
-            cout << "Enter the arrival time (hh:mm): ";
-            cin >> arrivalTime;
+                cout << "Enter the airline name: ";
+                cin >> airlineName;
 
-            cout << "Enter the flight duration (in hours): ";
-            cin >> flightDuration;
+                cout << "Enter the departure time (hh:mm): ";
+                cin >> departureTime;
 
-            cout << "Enter the ticket price: ";
-            cin >> ticketPrice;
+                cout << "Enter the flight duration (in hours): ";
+                cin >> flightDuration;
 
-            cout << "Enter the flight status (scheduled/delayed/cancelled): ";
-            cin >> flightStatus;
+                tree.insert(ID, sourceAirport, destAirport, airlineName, departureTime, eta, flightDuration, flightStatus);
+                cout << "Flight successfully added!" << endl;
 
-            tree.insert(ID, sourceAirport, destAirport, airlineName, departureTime, arrivalTime, flightDuration, ticketPrice, flightStatus);
-            cout << "Flight successfully added!" << endl;
+            }
         }
 
         else if (choice == 2)  // search
@@ -433,7 +531,15 @@ int main()
                 if (result != nullptr)
                 {
                     cout << "Flight found!" << endl;
-                    tree.display();
+                    cout << endl;
+                    cout << "Flight ID: " << result->flightID << endl;
+                    cout << "Source: " << result->sourceAirport << endl;
+                    cout << "Destination: " << result->destAirport << endl;
+                    cout << "Airline: " << result->airline << endl;
+                    cout << "Departure: " << result->departureTime << endl;
+                    cout << "Duration: " << result->flightDuration << " hours" << endl;
+                    cout << "Expected time of arrival: " << result->expectedArrivalTime << endl;
+                    cout << "Status: " << result->status << endl;
                     
                 }
                 else
@@ -455,8 +561,16 @@ int main()
                 cout << "Enter the flight ID to delete: ";
                 cin >> key;
 
-                tree.deletion(key);
-                cout << "Flight successfully deleted!" << endl;
+                if (tree.search(key) != nullptr)
+                {
+                    tree.deletion(key);
+                    cout << "Flight successfully deleted!" << endl;
+                }
+
+                else
+                {
+                    cout << "Flight not found!" << endl;
+                }
             }
         }
         
@@ -468,19 +582,47 @@ int main()
 
         else if (choice == 5) // flight duration
         {
-            int key;
-            cout << "Enter the flight ID to calculate flight duration: ";
-            cin >> key;
+            if (tree.root == nullptr)
+            {
+                cout << "Empty Tree. No flight record to calculate ETA for. " << endl;
+            }
 
-            tree.flightDuration(key);
+            else
+            {
+                int key;
+                cout << "Enter the flight ID to calculate flight duration: ";
+                cin >> key;
+
+                cout << "Expexted time of arrival: "<< tree.flightDuration(key) << " o clock" << endl;
+
+            }
         }
 
-        else if (choice == 6) // search by route
+        else if (choice == 6)  // update flight status
         {
-            tree.searchByRoute();
+            if (tree.root == nullptr)
+                cout << "Tree is empty! No record to update. " << endl;
+            
+            else
+            {
+                int id;
+                cout << "Enter the flight ID to modify status of: " ;
+                cin >> id;
+
+                tree.update(id);
+            }
         }
 
-        else if (choice == 7) // save to file
+        else if (choice == 7) // search by route
+        {
+            if (tree.root == nullptr)
+                cout << "Empty Tree!" << endl;
+            
+            else
+                tree.searchByRoute();
+        }
+
+        else if (choice == 8) // save to file
         {
             ofstream outputFile("flights.txt");  // writing to the file
 
@@ -499,14 +641,18 @@ int main()
             }   
         }
 
-        else if (choice == 8) // load from file
+        else if (choice == 9) // load from file
         {
             ifstream inputFile("flights.txt");  // accessing the file
 
+            cout << "Opening flights.txt for reading." << endl;
+
             if (!inputFile)
                 cout << "Error opening the file! " << endl;
+            
 
             else
+            
             {
                 // if empty file
                 if (inputFile.peek() == EOF)  // peek func -> througn fstream
@@ -522,7 +668,7 @@ int main()
             
         }
 
-        else if (choice == 9) // exit
+        else if (choice == 0) // exit
         {
             cout << "Exiting the program!" << endl;
         }
@@ -532,5 +678,5 @@ int main()
             cout << "Invalid choice! Please try again." << endl;
         }
 
-    }while(choice != 9);
+    }while(choice != 0);
 };
